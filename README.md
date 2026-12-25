@@ -4,20 +4,9 @@
 
 A tightrope game thirty metres above a snowy 3D reconstruction of the Haidplatz in Regensburg. It runs in the browser on Three.js and is made for phones.
 
-## Publish
+**Play: https://matthias-herrmann.github.io/haidplatz-tightrope/**
 
-1. Push this folder to a public GitHub repository on the branch `main`.
-2. In the repository, open Settings, then Pages. Under "Build and deployment", set Source to "GitHub Actions".
-3. Open the Actions tab and run "Deploy to GitHub Pages". Later pushes deploy by themselves.
-
-With the GitHub command line tool:
-
-    git init -b main && git add . && git commit -m "The rope over Haidplatz"
-    gh repo create haidplatz-tightrope --public --source . --push
-    gh api -X POST "repos/{owner}/{repo}/pages" -f build_type=workflow
-    gh workflow run pages.yml
-
-The very first automatic run fails if Pages is not switched on yet. That is harmless; the last command starts it again.
+Every push to `main` updates the site.
 
 ## Run locally
 
@@ -46,8 +35,28 @@ Then open http://localhost:8000.
 - `build/`: scripts that turned the generated buildings into `site/assets`. They expect the pipeline's output folders as laid out in the cloud workspace, so they need path changes before they run here.
 
 
-## Licences
+## Licence
 
-See [credits](site/credits.html) and `site/licenses`. Geodata: Bayerische Vermessungsverwaltung, www.geodaten.bayern.de (data modified), CC BY 4.0. Map data © OpenStreetMap contributors, ODbL. These notices must stay in place.
+| What | Licence |
+|---|---|
+| Code: `site/js`, `site/*.html`, `build`, `tools`, `.github` | [MIT](LICENSE) |
+| Models, textures, pictures: `site/assets`, `site/icons`, `site/share.jpg` | [CC BY 4.0](LICENSE-ASSETS.md), with one exception for the relief on the Neue Waag |
+| Third-party parts | their own licences, listed below |
 
-The game code itself has no licence file yet, so all rights are reserved. Add a `LICENSE` file if others may reuse it.
+## Third-party licences
+
+| Part | Used for | Licence |
+|---|---|---|
+| [Bayerische Vermessungsverwaltung](https://geodaten.bayern.de/opengeodata/): 3D building models (LoD2), terrain, laser scans | shape of the buildings, roofs and ground; modified | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| [OpenStreetMap](https://www.openstreetmap.org/copyright), © OpenStreetMap contributors | reference while planning the project; no map extract is included here | [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) |
+| [ambientCG](https://ambientcg.com/) materials | parts of the plaster, stone, wood, fabric, roof and manhole textures | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| [Three.js](https://threejs.org/) | 3D engine, in `site/vendor` | [MIT](site/licenses/three.txt) |
+| [meshoptimizer](https://meshoptimizer.org/) | decoder for the packed models, in `site/vendor` | [MIT](site/licenses/meshoptimizer.txt) |
+| [Grenze Gotisch](https://github.com/Omnibus-Type/Grenze-Gotisch) | title font | [OFL 1.1](site/licenses/grenze-gotisch-OFL.txt) |
+| [Alegreya Sans](https://github.com/huertatipografica/Alegreya-Sans) | text font | [OFL 1.1](site/licenses/alegreya-sans-OFL.txt) |
+
+Required credit for the survey data: Datenquelle: Bayerische Vermessungsverwaltung – www.geodaten.bayern.de (data modified), CC BY 4.0.
+
+Other textures were made from the author's own photos or generated in code. All sounds are generated in code.
+
+This is a 3D reconstruction, not an official product. It has no connection to the owners or tenants of the buildings.
