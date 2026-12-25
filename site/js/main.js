@@ -1,0 +1,78 @@
+import { T, U, load } from './city.js'
+import { Rope, LEVELS, A, B } from './rope.js'
+import { Sound } from './sound.js'
+
+const $ = i => document.getElementById(i), show = (...on) => ['menu', 'rope', 'howto', 'paused', 'end'].forEach(i => $(i).hidden = !on.includes(i)), clock = t => `${t / 60 | 0}:${String(t % 60 | 0).padStart(2, '0')}`
+const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('haidplatz.' + k)) ?? d } catch { return d } }, set(k, v) { try { localStorage.setItem('haidplatz.' + k, JSON.stringify(v)) } catch {} } }
+const calmMotion = matchMedia('(prefers-reduced-motion: reduce)').matches, touch = matchMedia('(pointer: coarse)').matches
+const R = new T.WebGLRenderer({ canvas: $('c'), antialias: true, powerPreference: 'high-performance' }); R.outputColorSpace = T.LinearSRGBColorSpace; R.setClearColor('#9aa8b8')
+const cam = new T.PerspectiveCamera(60, 1, .06, 900), sound = new Sound(); let world, rope, mode = 'load', level = store.get('level', 'calm'), ratio = Math.min(devicePixelRatio || 1, 2), hurt = 0
+if (!LEVELS[level]) level = 'calm'
+function size() { const w = innerWidth, h = innerHeight; R.setPixelRatio(ratio); R.setSize(w, h, false); cam.aspect = w / h; const want = 54, v = 2 * Math.atan(Math.tan(want / 2 * Math.PI / 180) / cam.aspect) * 180 / Math.PI; cam.fov = cam.userData.fov = Math.max(58, Math.min(84, v)); cam.updateProjectionMatrix(); if (world) world.px.value = ratio * h / 700 }
+addEventListener('resize', size); size()
+
+// ---- input: the whole left and right half of the screen are pads
+const inp = { left: false, right: false, tilt: null }, keys = {}, ptr = new Map()
+const pads = () => { inp.left = !!(keys.ArrowLeft || keys.KeyA || keys.Space); inp.right = !!(keys.ArrowRight || keys.KeyD || keys.Space); for (const p of ptr.values()) if (p.pad) inp[p.x < innerWidth / 2 ? 'left' : 'right'] = true; $('pl').classList.toggle('on', inp.left); $('pr').classList.toggle('on', inp.right) }
+addEventListener('pointerdown', e => { if (e.target.closest('button,a,.card')) return; ptr.set(e.pointerId, { x: e.clientX, pad: mode === 'rope' }); pads() })
+addEventListener('pointermove', e => { const p = ptr.get(e.pointerId); if (p) { p.x = e.clientX; pads() } })
+for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => { ptr.delete(e.pointerId); pads() })
+addEventListener('keydown', e => { if (mode === 'rope' && ['Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault(); if (e.repeat) return; keys[e.code] = true; if (rope && ['Space', 'Enter', 'ArrowUp', 'KeyW'].includes(e.code)) rope.taps++; if (mode === 'rope' && ['Enter', 'ArrowUp', 'KeyW', 'KeyF'].includes(e.code)) rope.throw(); if (e.code === 'Escape' || e.code === 'KeyP') { if (mode === 'rope') pause(); else if (mode === 'pause') resume() } pads() })
+addEventListener('keyup', e => { keys[e.code] = false; pads() }); addEventListener('blur', () => { ptr.clear(); for (const k in keys) keys[k] = false; pads() })
+for (const n of ['contextmenu', 'selectstart', 'gesturestart']) addEventListener(n, e => e.preventDefault()); document.addEventListener('touchmove', e => { if (!e.target.closest('.card')) e.preventDefault() }, { passive: false })
+document.addEventListener('visibilitychange', () => { if (document.hidden) { if (mode === 'rope') pause(); sound.c?.suspend() } else sound.c?.resume() })
+
+// ---- screens
+let sayT, windT; const say = (t, ms = 2600) => { $('say').textContent = t; $('say').classList.add('on'); clearTimeout(sayT); sayT = setTimeout(() => $('say').classList.remove('on'), ms) }
+const on = {
+  say, wind(s) { const w = $('wind'); clearTimeout(windT); w.classList.toggle('on', !!s); if (s) { w.querySelector('span').textContent = s > 0 ? 'Wind from the left' : 'Wind from the right'; w.querySelector('svg').style.transform = s > 0 ? '' : 'scaleX(-1)' } },
+  step() { buzz(8) }, slip() { hurt = .8; buzz([60, 40, 160]); $('say').classList.remove('on') }, caught() { buzz(200); say('Steer to the ring. Hold both sides to brake.', 3400) }, fade(v) { white = v }, leap() { $('say').classList.remove('on') }, again(n) { say(`Back on the rope. ${n === 1 ? 'One parachute' : n + ' parachutes'} left.`, 2600) },
+  hit(w) { buzz([40, 30, 90]); if (w === 'snow') { splat = 1; let o = ''; for (let k = 0; k < 3; k++) { const x = 15 + Math.random() * 70, y = 55 + Math.random() * 70, R = 5 + Math.random() * 6; for (let i = 0; i < 26; i++) { const a = Math.random() * 6.28, q = Math.random() ** .7 * R * 2.1, r = Math.max(.35, (R * .62) * (1 - q / R / 2.3) * (.5 + Math.random() * .6)); o += `<circle cx="${(x + Math.cos(a) * q).toFixed(1)}" cy="${(y + Math.sin(a) * q * 1.1).toFixed(1)}" r="${r.toFixed(1)}"/>` } } $('splat').innerHTML = o } else hurt = .45 },
+  pop(t) { const e = document.createElement('span'); e.textContent = t; e.style.top = (pops++ % 3) * 30 + 'px'; $('pop').append(e); setTimeout(() => e.remove(), 1150) },
+  done(r) {
+    $('say').classList.remove('on');    if (mode !== 'rope') return; const k = `best4.${r.level}`, old = store.get(k, 0), rec = r.score > old, up = r.way === 'rope'; if (rec) store.set(k, r.score); $('wind').classList.remove('on'); $('say').classList.remove('on')
+    const stars = up ? 1 + (r.falls === 0) + (r.prize > 1) : 0; setTimeout(() => {
+      if (mode !== 'rope') return; mode = 'end'; $('et').textContent = up ? (r.prize === 3 ? 'Bullseye!' : r.falls ? 'You made it across' : 'Not a single slip') : r.near < 2 ? 'Out of parachutes' : 'Outside the ring'; $('ex').textContent = up ? (r.prize > 1 ? `Landed in the ring: score times ${r.prize}.` : `Your last jump missed the ring by ${(r.near - 2).toFixed(1)} m.`) + (r.chased ? ` You chased him off ${r.chased === 1 ? 'once' : r.chased + ' times'}.` : '') : `${r.snapped ? 'He sawed through the rope' : 'You fell'} at ${Math.round(r.share * 100)} % of the way${r.near < 2 ? '.' : `, and you missed the ring by ${(r.near - 2).toFixed(1)} m.`}`
+      $('stars').innerHTML = [1, 2, 3].map(i => `<svg viewBox="0 0 24 24" class="${i <= stars ? 'y' : ''}"><path d="m12 2 3 6.6 7.2.8-5.4 4.9 1.5 7.1L12 17.8l-6.3 3.6 1.5-7.1L1.8 9.4 9 8.6z"/></svg>`).join(''); $('stars').setAttribute('aria-label', `${stars} of 3 stars`); $('e0').textContent = num(r.score); $('e1').textContent = clock(r.time); $('e2').textContent = `${r.got}/${r.of}`; $('e3').textContent = num(Math.max(old, r.score))
+      const ks = Object.keys(LEVELS), nx = up && ks[ks.indexOf(r.level) + 1]; $('bNext').hidden = !nx; if (nx) { $('bNext').textContent = `Try ${LEVELS[nx].name}`; $('bNext').onclick = () => { pick(nx); ropeStart(true) } } $('bRetry').className = nx ? 'two' : 'go'; show('end') }, 500)
+  }
+}
+let white = 0, splat = 0, pops = 0; const buzz = p => { if (touch) try { navigator.vibrate?.(p) } catch {} }, num = v => Math.round(v).toLocaleString('en')
+const pick = l => { level = l; store.set('level', l); document.querySelectorAll('#lv button').forEach(b => b.setAttribute('aria-pressed', b.dataset.l === l)) }
+const menu = () => { mode = 'menu'; rope.reset(level); rope.camOn = false; show('menu'); size() }
+const ropeStart = skip => { sound.start(); mode = 'ready'; rope.reset(level); ptr.clear(); size(); if (skip) go(); else show('rope', 'howto') }
+const go = () => { sound.start(); mode = 'rope'; white = 0; ptr.clear(); pads(); show('rope'); rope.start(); $('wind').classList.remove('on'); say(`${LEVELS[level].name} day. Good luck.`, 1800) }
+const pause = () => { if (rope.state === 'done' && !rope.last || rope.land) return; mode = 'pause'; show('rope', 'paused') }, resume = () => { mode = 'rope'; ptr.clear(); pads(); show('rope') }
+document.querySelectorAll('#lv button').forEach(b => b.onclick = () => { sound.start(); sound.tap(); pick(b.dataset.l) }); $('bRope').onclick = () => ropeStart(false); $('bGo').onclick = go; $('open').addEventListener('pointerdown', e => { e.preventDefault(); rope.taps++ }); $('throw').addEventListener('pointerdown', e => { e.preventDefault(); if (rope.throw()) buzz(15) }); $('pause').onclick = pause; $('bRes').onclick = resume; $('bAgain').onclick = $('bRetry').onclick = () => ropeStart(true); $('bQuit').onclick = $('bMenu').onclick = menu
+const mute = v => { sound.mute(v); store.set('mute', v); document.querySelectorAll('.snd .w').forEach(p => p.setAttribute('d', v ? 'm17 9.5 5 5m0-5-5 5' : 'M17 8.5a5 5 0 0 1 0 7')) }; document.querySelectorAll('.snd').forEach(b => b.onclick = () => mute(!sound.muted)); mute(store.get('mute', false))
+{ const D = window.DeviceOrientationEvent, b = $('tilt'); let zero = null; if (D && touch && window.top === window.self) { b.hidden = false; b.onclick = async () => { try { if (D.requestPermission && await D.requestPermission() !== 'granted') throw 0; let seen = false; addEventListener('deviceorientation', e => { if (e.gamma === null) return; seen = true; const g = Math.abs(screen.orientation?.angle ?? 0) === 90 ? -e.beta * Math.sign(screen.orientation.angle || 1) : e.gamma; zero ??= g; inp.tilt = Math.abs(g - zero) < 2 ? 0 : Math.max(-1, Math.min(1, (g - zero) / 16)) }); b.setAttribute('aria-pressed', true); b.textContent = 'Tilt is on. Hold the phone upright.'; setTimeout(() => { if (!seen) b.textContent = 'This phone sends no tilt data' }, 900) } catch { b.textContent = 'Tilt was not allowed' } } } }
+
+// ---- parachute button: metres to the ground, gold when opening pays most
+let packs = -1, balls = -1; function hudAir() {
+  const jump = rope.state === 'done' && rope.last && rope.t > 2.4, fall = rope.state === 'chute' && rope.open < 0 && rope.t > .7, b = $('open'); b.hidden = !(jump || fall); if (jump) { b.className = 'best'; $('om').textContent = 'Jump'; $('ot').textContent = '' } if (fall) { const a = rope.alt; b.className = a < 11.5 ? 'late' : a < 16 ? 'best' : ''; $('om').textContent = Math.max(0, Math.round(a)) + ' m'; $('ot').textContent = a < 16 ? 'Open!' : 'Open' }
+  const b2 = rope.sab, aim = rope.state === 'walk' && b2.on, lock = aim && b2.state !== 'out' && Math.abs(rope.aim() - b2.x) < .42; if ($('scope').hidden === aim) { $('scope').hidden = $('throw').hidden = !aim; $('rope').classList.toggle('scoped', aim) } if (aim) { $('scope').classList.toggle('lock', lock); $('throw').classList.toggle('lock', lock); $('cb').style.width = (1 - rope.cut) * 100 + '%'; $('cb').style.background = rope.cut > .65 ? '#ff5a3c' : ''; if (rope.ammo !== balls) { balls = rope.ammo; $('throw').querySelectorAll('circle').forEach((c, i) => c.classList.toggle('y', i < balls)) } }
+  const air = rope.state === 'chute' && rope.open > 1 && !rope.land; $('fly').hidden = !air; if (air) $('fly').textContent = `${Math.max(0, rope.alt).toFixed(0)} m up, ${Math.hypot(rope.goal.x - rope.p.x, rope.goal.z - rope.p.z).toFixed(0)} m to the ring`
+  const n = rope.packs; if (n !== packs) { packs = n; $('packs').hidden = n < 0; $('packs').innerHTML = [0, 1, 2].map(i => `<svg viewBox="0 0 24 24" class="${i < n ? '' : 'no'}"><path d="M2 10q10-8 20 0l-3 1-7 10-7-10zM8 8l4 13 4-13"/></svg>`).join('') }
+}
+
+// ---- spyglass: a small second picture of the man with the saw, drawn every other frame
+const glass = new T.WebGLRenderTarget(384, 384), eye2 = new T.PerspectiveCamera(20, 1, .3, 300), flat2 = new T.OrthographicCamera(0, 1, 1, 0, -1, 1), over = new T.Scene(), disc = new T.Mesh(new T.CircleGeometry(.5, 48), new T.MeshBasicMaterial({ map: glass.texture, depthTest: false, depthWrite: false })); over.add(disc); let odd = 0
+function spyglass() {
+  if (rope.state !== 'walk' || !rope.sab.on) { odd = 0; return } if (odd++ % 2 === 0) { const at = B.clone().addScaledVector(rope.right, rope.aim()); at.y += .74; const d = Math.min(9, rope.eye.distanceTo(at) - 1.6); eye2.position.copy(rope.eye).sub(at).normalize().multiplyScalar(d).add(at); eye2.fov = 2 * Math.atan(1.06 / d) * 57.3; eye2.updateProjectionMatrix(); eye2.lookAt(at); eye2.rotateZ(-rope.th * .5); const f = U.uFog.value; const ex = U.uExposure.value; U.uFog.value = f * .3; U.uExposure.value = ex * 1.75; world.dome.position.copy(eye2.position); R.setRenderTarget(glass); R.clear(); R.render(world.scene, eye2); R.setRenderTarget(null); U.uFog.value = f; U.uExposure.value = ex }
+  const b = $('scope').getBoundingClientRect(); flat2.right = innerWidth; flat2.top = innerHeight; flat2.updateProjectionMatrix(); disc.position.set(b.left + b.width / 2, innerHeight - b.top - b.height / 2, 0); disc.scale.setScalar(b.width - 4); R.autoClear = false; R.render(over, flat2); R.autoClear = true
+}
+
+// ---- loop: fixed small steps, resolution follows the frame rate
+let last = 0, acc = 0, slow = 0, n = 0, menuT = 0
+function frame(now) {
+  requestAnimationFrame(frame); const raw = Math.min(.1, (now - last) / 1000 || .016); last = now; if (!world || document.hidden) return; U.uTime.value += raw; const dt = mode === 'pause' ? 0 : raw
+  if (mode !== 'pause' && ++n > 40) { slow += raw; if (n % 45 === 0) { const f = slow / 45; slow = 0; const max = Math.min(devicePixelRatio || 1, 2); if (f > .0235 && ratio > .85) { ratio = Math.max(.85, ratio * .86); size() } else if (f < .0145 && ratio < max && n > 400) { ratio = Math.min(max, ratio * 1.07); size() } } }
+  if (mode === 'menu') { menuT += dt; const a = calmMotion ? 0 : menuT; rope.moveDecor(dt); rope.clock += dt; rope.crowd.update(dt, 0); rope.pose(cam, dt); cam.position.copy(A).addScaledVector(rope.flat, -1.6).add(new T.Vector3(0, 2.3, 0)).addScaledVector(rope.right, Math.sin(a * .11) * .7); cam.rotation.set(-.30 + Math.sin(a * .13) * .03, rope.yaw + Math.sin(a * .09) * .10, 0, 'YXZ'); rope.pole.visible = false; rope.boots.forEach(b => b.visible = false); world.wind.x += dt * .5 }
+  else { acc += dt; while (acc > 0) { const h = Math.min(acc, 1 / 90); if (mode !== 'ready') rope.update(h, inp); else { rope.clock += h; rope.moveDecor(h) } acc -= h; if (acc < 1e-5) acc = 0 } rope.pose(cam, dt); if (calmMotion) cam.rotation.z *= .3
+    $('clk').textContent = clock(rope.time); $('sc').textContent = num(rope.score); $('mu').textContent = 'x' + rope.mult; const onRope = rope.state === 'walk' || rope.state === 'ready'; $('gauge').style.opacity = onRope ? 1 : 0; $('pads').style.opacity = onRope || rope.state === 'chute' && !rope.land ? 1 : 0; hudAir(); $('way').style.width = rope.s * 100 + '%'; const x = Math.max(-1, Math.min(1, rope.th / .56)) * 146; $('dot').setAttribute('cx', x); $('dot').setAttribute('cy', 30 - 34 * (1 - (x / 150) ** 2)); $('dot').setAttribute('fill', rope.danger > .55 ? '#ff6a4d' : '#ffbe6b'); $('edge').style.opacity = mode === 'rope' ? rope.danger * .55 : 0 }
+  if (mode === 'menu') $('edge').style.opacity = 0; hurt = Math.max(0, hurt - dt * 1.6); $('flash').style.opacity = Math.max(white, calmMotion ? 0 : hurt * .4); if (rope.state === 'walk') white = Math.max(0, white - dt * 1.4); splat = Math.max(0, splat - dt * .75); $('splat').style.opacity = Math.min(1, splat * 1.6); world.dome.position.copy(cam.position); R.render(world.scene, cam); if (mode === 'rope' || mode === 'pause') spyglass()
+}
+try {
+  world = await load(p => { $('lb').style.width = p * 100 + '%'; if (p >= .97) $('lt').textContent = 'Laying the cobblestones' }); rope = new Rope(world, sound, on); size(); pick(level); menu(); R.compile(world.scene, cam); R.render(world.scene, cam); requestAnimationFrame(frame); setTimeout(() => { $('load').classList.add('off'); setTimeout(() => $('load').remove(), 800) }, 150)
+} catch (e) { console.error(e); $('lt').textContent = 'The square could not be loaded. Please reload the page, or try a newer browser.' }
+window.game = { T, get rope() { return rope }, get world() { return world }, cam, R, U, inp, go, menu, ropeStart, get mode() { return mode }, set ratio(v) { ratio = v; size() } }
