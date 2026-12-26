@@ -11,6 +11,9 @@ export class Sound {
   env(node, g, a, d) { const t = this.c.currentTime, e = this.c.createGain(); e.gain.setValueAtTime(0, t); e.gain.linearRampToValueAtTime(g, t + a); e.gain.exponentialRampToValueAtTime(.0001, t + a + d); node.connect(e).connect(this.m); node.start(t); node.stop(t + a + d + .05) }
   tone(f, g, a, d, type = 'sine', to) { if (!this.c) return; const o = this.c.createOscillator(); o.type = type; o.frequency.setValueAtTime(f, this.c.currentTime); if (to) o.frequency.exponentialRampToValueAtTime(to, this.c.currentTime + a + d); this.env(o, g, a, d) }
   hiss(f, q, g, a, d, type = 'bandpass') { if (!this.c) return; const s = this.c.createBufferSource(); s.buffer = this.noise; s.loop = true; s.playbackRate.value = .9 + Math.random() * .2; const b = this.c.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; s.connect(b); const w = { connect: x => b.connect(x), start: t => s.start(t, Math.random() * 2), stop: t => s.stop(t) }; this.env(w, g, a, d) }
+  // snowstorm: the howl moves to the side you are tipping to
+  storm(k, lean) { if (!this.c) return; const t = this.c.currentTime; if (!this.howl) { if (k < .01) return; const s = this.c.createBufferSource(), b = this.c.createBiquadFilter(), g = this.c.createGain(), p = this.c.createStereoPanner ? this.c.createStereoPanner() : null; s.buffer = this.noise; s.loop = true; b.type = 'bandpass'; b.Q.value = 2.4; g.gain.value = 0; s.connect(b).connect(g); if (p) g.connect(p).connect(this.m); else g.connect(this.m); s.start(); this.howl = { b, g, p } } const h = this.howl; h.g.gain.setTargetAtTime(k * (.16 + Math.abs(lean) * .55), t, .08); h.b.frequency.setTargetAtTime(520 + Math.abs(lean) * 1100, t, .08); h.p?.pan.setTargetAtTime(Math.max(-1, Math.min(1, lean * 2.4)), t, .06) }
+  bonk() { this.tone(330, .30, .003, .10, 'triangle', 170); this.tone(720, .10, .002, .05, 'square', 420) }
   step(ice) { this.tone(150 + Math.random() * 40, .10, .01, .16, 'triangle', 95); this.hiss(ice ? 3800 : 700, 3, ice ? .07 : .05, .005, .09); if (Math.random() < .5) this.tone(420 + Math.random() * 90, .012, .03, .22, 'sawtooth', 330) }
   gust() { this.hiss(620, .8, .34, 1.1, 2.4); this.hiss(1900, 3, .05, 1.3, 1.8) }
   tension(k, w) { if (!this.c) return; const t = this.c.currentTime; this.low.a.gain.setTargetAtTime(.10 + w * .10, t, .2); this.high.a.gain.setTargetAtTime(.012 + w * .03 + k * .012, t, .2); if (k > .12 && t > this.heartT) { this.heartT = t + .95 - k * .45; this.tone(58, .32 * k + .08, .01, .13, 'sine', 42); setTimeout(() => this.tone(52, .22 * k + .05, .01, .12, 'sine', 40), 150) } }
@@ -28,10 +31,11 @@ export class Sound {
   pull() { this.tone(210 + Math.random() * 60, .05, .05, .22, 'sawtooth', 150); this.hiss(500, 2, .06, .03, .2) }
   pop() { this.hiss(420, .6, .6, .02, .5, 'lowpass'); this.tone(80, .5, .01, .3, 'triangle', 50); setTimeout(() => this.hiss(900, .8, .16, .1, .9), 120) }
   beep(k = 1) { this.tone(880 * k, .10, .004, .12, 'square'); setTimeout(() => this.tone(880 * k, .10, .004, .12, 'square'), 170) }
-  saw(d) { this.hiss(d ? 2300 : 1700, 3.2, .085, .05, .17); this.tone(d ? 260 : 215, .018, .04, .16, 'sawtooth', d ? 300 : 190) }
+  saw(d) { this.hiss(d ? 2500 : 1500, 2.6, d ? .16 : .10, .07, d ? .34 : .28); this.hiss(d ? 900 : 700, 4, .09, .05, .30); this.tone(d ? 250 : 190, .030, .06, .30, 'sawtooth', d ? 330 : 150) }
   laugh() { [0, 150, 300, 440].forEach((t, i) => setTimeout(() => this.tone(235 - i * 14, .06, .012, .10, 'sawtooth', 185 - i * 12), t)) }
   ouch() { this.tone(420, .10, .012, .30, 'sawtooth', 190) }
   crack() { this.tone(150, .5, .002, .35, 'square', 42); this.hiss(3200, 1, .5, .002, .25); setTimeout(() => this.hiss(900, .7, .4, .1, 1.1), 90) }
+  updraft() { this.hiss(380, 1.1, .42, .35, 1.1); this.hiss(900, 2, .20, .55, .9); this.tone(150, .05, .3, .8, 'sine', 420) }
   boom() { const d = 60 + Math.random() * 160; setTimeout(() => { this.tone(75, .30, .004, .5, 'sine', 34); this.hiss(500, .5, .22, .004, .6, 'lowpass'); for (let i = 0; i < 6; i++) setTimeout(() => this.hiss(3500 + Math.random() * 2000, 4, .05, .002, .05), 300 + Math.random() * 700) }, d) }
   cheer(g = 1) { [[700, .10], [1100, .09], [1700, .05]].forEach(([f, a]) => this.hiss(f, 1.4, a * g, .35, 2.6)); for (let i = 0; i < 5; i++) setTimeout(() => this.tone(480 + Math.random() * 380, .022 * g, .08, .4, 'sawtooth', 640 + Math.random() * 300), Math.random() * 1300) }
   thud() { this.tone(110, .35, .004, .3, 'triangle', 60) }

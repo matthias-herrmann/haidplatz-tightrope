@@ -27,10 +27,11 @@ Then open http://localhost:8000.
 
 ## Where things are
 
-- `site/js/rope.js`: balance physics, hazards, the man with the saw, the jump, cameras. Difficulty is in `LEVELS`; `bag` lists the hazards (w wind, f flock, s snowballs, l lantern, b pigeon, c bells, i ice), `saws`/`need`/`saw` set how often he comes, how many hits he takes and how fast he cuts.
-  The jump: `PACKS` parachutes per run, `BEST`/`LATE` opening heights, `RING` target radius.
-- `site/js/actor.js`: walker, man with the saw, square canopy (cells, lines, brakes), pigeons, spectators, sparks.
-- `site/js/city.js`: loader, shaders, snow, fog, exposure (`uExposure`, `uFog`).
+- `site/js/rope.js`: balance physics, hazards, the man with the saw, the jump, cameras. Difficulty is in `LEVELS`; `bag` lists the hazards (w wind, f flock, s snowballs, l lantern, b pigeon, c bells, i ice).
+  `need` and `saw` set how many hits the man with the saw takes and how fast he cuts, `duel` and `beat` how long and how hard the fight on the rope is, `bliz` the length of the snowstorm.
+  The jump: `PACKS` parachutes per run, `BEST`/`LATE` opening heights, `RING`/`INNER`/`BULL` target zones, `HUTS` market huts with warm air.
+- `site/js/actor.js`: walker, man with the saw, square canopy (cells, lines, brakes), market huts, pigeons, spectators, sparks.
+- `site/js/city.js`: loader, shaders, rope material, snow, fog, exposure (`uExposure`, `uFog`).
 - `site/js/sound.js`: all sound is synthesised.
 - `build/`: scripts that turned the generated buildings into `site/assets`. They expect the pipeline's output folders as laid out in the cloud workspace, so they need path changes before they run here.
 

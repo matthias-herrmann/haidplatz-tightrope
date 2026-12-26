@@ -112,6 +112,21 @@ void main() {
 export const material = (glass = false) => new T.ShaderMaterial({ glslVersion: T.GLSL3, uniforms: U, vertexShader: cityV, fragmentShader: cityF, transparent: glass, depthWrite: !glass, defines: glass ? { GLASS: 1 } : {}, side: T.DoubleSide })
 export const mat = material(), matGlass = material(true)
 
+
+// Hemp rope: three twisted strands with fine yarns, dark grooves, loose snow on top. Pattern is fixed to the rope, not to the camera.
+export const ropeMat = new T.ShaderMaterial({ glslVersion: T.GLSL3, uniforms: { ...U, uWear: { value: 0 } }, side: T.DoubleSide,
+  vertexShader: `in vec2 along; out vec3 vP, vN; out vec2 vA; void main() { vec4 w = modelMatrix * vec4(position, 1.); vP = w.xyz; vN = normalize(mat3(modelMatrix) * normal); vA = along; gl_Position = projectionMatrix * viewMatrix * w; }`,
+  fragmentShader: COMMON + `uniform float uWear; in vec3 vP, vN; in vec2 vA; out vec4 o;
+  void main() {
+    vec3 N = normalize(vN); float dist = length(vP - cameraPosition), t = vA.x * 3. + vA.y / .115, w = fwidth(t), near = 1. - smoothstep(.28, .75, w); float s = fract(t) * 2. - 1., id = floor(t), h = sqrt(max(0., 1. - s * s));
+    N = normalize(N + near * s * .85 * normalize(dFdx(vP) * dFdx(t) + dFdy(vP) * dFdy(t) + 1e-7));
+    float y = sin((s * 5.5 - vA.y * 95.) * 1.6) * .5 + .5, fade = 1. - smoothstep(1.5, 5., dist), g = n2(vec2(vA.x * 40., vA.y * 60.)), big = n2(vec2(vA.y * 1.3, 7.)), mid = n2(vec2(vA.x * 9., vA.y * 9.));
+    vec3 c = mix(vec3(.105, .052, .018), vec3(.36, .215, .092), .25 + .55 * mix(.5, y, fade * near) * (.6 + .8 * g)) * mix(.72, 1.18, big); c *= mix(.72, mix(.22, 1.05, smoothstep(.0, .75, h)), near);
+    c *= mix(.42, 1., smoothstep(-.8, .7, vN.y)); vec2 b = vec2(.92, 0.); b = max(baked(vP + vec3(0., .4, 0.), vec3(0., 1., 0.)), vec2(.55, 0.));
+    float up = smoothstep(.62, .98, vN.y) * smoothstep(.62, .84, mid * .55 + big * .45 + (1. - h) * .28 * near) * uSnow; c = mix(c, SNOW * .80, up * .62);
+    vec3 L = lit(c, N, b), P2 = cameraPosition + (vP - cameraPosition) * .42; o = vec4(finish(L, P2), 1.);     // less haze than the houses, so the rope always stands out
+  }` })
+
 export async function load(progress) {
   const total = Object.values(FILES).reduce((s, f) => s + f[1], 0) * 1024; let got = 0; const raw = {}
   await Promise.all(Object.entries(FILES).map(async ([k, [f]]) => {
@@ -147,7 +162,8 @@ export async function load(progress) {
 
   const NF = 2600, fp = new Float32Array(NF * 3).map(() => Math.random()), fg = new T.BufferGeometry(); fg.setAttribute('position', new T.BufferAttribute(fp, 3)); const wind = { value: new T.Vector3() }, px = { value: 1 }
   const flakes = new T.Points(fg, new T.ShaderMaterial({ glslVersion: T.GLSL3, transparent: true, depthWrite: false, uniforms: { uTime: U.uTime, uDrift: wind, uPx: px }, vertexShader: `uniform vec3 uDrift; uniform float uTime, uPx; out float a; void main() { vec3 B = vec3(26., 22., 26.), q = position; vec3 w = q * B + uDrift * (.8 + .4 * q.y) + vec3(sin(uTime * .9 + q.y * 40.) * .35, -uTime * (.8 + q.x * .7), cos(uTime * .7 + q.x * 40.) * .35); w = mod(w - cameraPosition, B) - B * .5 + cameraPosition; vec4 v = viewMatrix * vec4(w, 1.); float d = -v.z; gl_Position = projectionMatrix * v; gl_PointSize = clamp((.55 + q.z * .8) * uPx * 24. / max(d, .1), 1.2, uPx * 9.); a = smoothstep(.9, 2.6, d) * (1. - smoothstep(9., 13., d)) * .85; }`, fragmentShader: 'precision mediump float; in float a; out vec4 o; void main() { float r = length(gl_PointCoord - .5); o = vec4(.90, .93, .97, a * smoothstep(.5, .22, r)); }' })); flakes.frustumCulled = false; flakes.renderOrder = 3; scene.add(flakes)
-  progress(1); return { scene, height, wall, data: sq, dome, wind: wind.value, px }
+  const galeWind = { value: new T.Vector3() }, gp = { value: 1 }, gale = new T.Points(fg, new T.ShaderMaterial({ glslVersion: T.GLSL3, transparent: true, depthWrite: false, uniforms: { uTime: U.uTime, uDrift: galeWind, uPx: gp, uK: { value: 0 } }, vertexShader: `uniform vec3 uDrift; uniform float uPx, uK; out float a; void main() { vec3 B = vec3(11., 9., 11.), q = position.yzx; vec3 w = q * B + uDrift * (.75 + .5 * q.x); w = mod(w - cameraPosition, B) - B * .5 + cameraPosition; vec4 v = viewMatrix * vec4(w, 1.); float d = -v.z; gl_Position = projectionMatrix * v; gl_PointSize = clamp((.5 + q.z) * uPx * 34. / max(d, .1), 1.5, uPx * 22.); a = smoothstep(.35, 1.2, d) * (1. - smoothstep(4., 5.5, d)) * uK; }`, fragmentShader: 'precision mediump float; in float a; out vec4 o; void main() { float r = length(gl_PointCoord - .5); o = vec4(.86, .89, .94, a * smoothstep(.5, .1, r)); }' })); gale.frustumCulled = false; gale.renderOrder = 5; gale.visible = false; scene.add(gale)
+  progress(1); return { scene, height, wall, data: sq, dome, wind: wind.value, px, gale, galeWind: galeWind.value, galePx: gp }
 }
 
 // Simple parts for moving things, drawn with the same light as the houses.
